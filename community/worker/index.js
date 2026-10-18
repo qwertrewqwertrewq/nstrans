@@ -1,4 +1,5 @@
 import { proxyWikiMirror } from './wiki-mirror.js'
+import { feedbackApi, deliverFeedbackNotifications } from './feedback.js'
 import { adminProxy, proxyCatalog, relayModel, recoverProxyReservations } from './model-relay.js'
 
 const jsonHeaders = { 'content-type': 'application/json; charset=utf-8' }
@@ -55,18 +56,25 @@ const modelAssets = Object.freeze({
 })
 
 export default {
-  async fetch(request, env) {
-    try { return await route(request, env) }
+  async fetch(request, env, context) {
+    try { return await route(request, env, context) }
     catch (error) { console.error(error); return json({ error: '服务器内部错误' }, 500) }
   },
   async scheduled(_controller, env, context) {
     context.waitUntil(syncLatestRelease(env))
     context.waitUntil(recoverProxyReservations(env))
+    context.waitUntil(deliverFeedbackNotifications(env))
   },
 }
 
-async function route(request, env) {
+async function route(request, env, context) {
   const url = new URL(request.url), path = url.pathname
+  if (path === '/api/feedback' || /^\/api\/feedback\/[\w-]+(?:\/replies)?$/u.test(path) || /^\/api\/account\/notifications(?:\/test)?$/u.test(path) || /^\/api\/account\/inbox(?:\/(?:count|read))?$/u.test(path)) {
+    const publicRead = request.method === 'GET' && path.startsWith('/api/feedback')
+    const auth = publicRead ? { user: null } : await requireUser(request,env)
+    if (auth.response) return auth.response
+    return feedbackApi(request,env,auth.user,context)
+  }
   if (request.method === 'OPTIONS' && path.startsWith('/api/v1/')) return cors(new Response(null, { status: 204 }))
   if (path === '/auth/github') return startGithubAuth(request, env)
   if (path === '/auth/github/callback') return githubCallback(request, env)
@@ -862,8 +870,9 @@ function groupTerms(rows) {
 
 export function isCommunityPage(path) {
   if (path.length > 1) path = path.replace(/\/$/u, '')
-  return ['/', '/dashboard', '/how-it-works', '/client', '/download', '/donate', '/login', '/client-auth-complete'].includes(path)
-    || /^\/dashboard\/(?:keys|games|dictionary|account|updates|relay)\/?$/u.test(path)
+  return ['/', '/dashboard', '/how-it-works', '/client', '/download', '/donate', '/login', '/client-auth-complete', '/feedback'].includes(path)
+    || /^\/feedback\/[\w-]+\/?$/u.test(path)
+    || /^\/dashboard\/(?:keys|games|dictionary|account|updates|relay|notifications)\/?$/u.test(path)
 }
 async function servePage(request, env, status = 200) {
   const url = new URL(request.url); url.pathname = '/index.html'; url.search = ''

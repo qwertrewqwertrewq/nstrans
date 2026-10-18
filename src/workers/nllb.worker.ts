@@ -53,6 +53,12 @@ worker.onmessage = async (event: MessageEvent<{ id: number; type: 'prepare' | 't
     worker.postMessage({ id, type: 'result', translations })
   } catch (reason) {
     translatorPromise = undefined
-    worker.postMessage({ id, type: 'error', error: reason instanceof Error ? reason.message : String(reason) })
+    const errorMsg = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason)
+    console.error('[NLLB Worker Exception]', errorMsg)
+    worker.postMessage({ id, type: 'error', error: errorMsg })
   }
 }
+
+worker.addEventListener('error', (event) => {
+  console.error('[NLLB Worker Unhandled Error]', event.message, event.error)
+})

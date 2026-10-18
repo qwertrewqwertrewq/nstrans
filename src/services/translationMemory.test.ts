@@ -9,6 +9,17 @@ class TestStorage {
 }
 
 describe('TranslationMemory', () => {
+  it('rejects newly learned noise and removes historical translation noise', () => {
+    const storage=new TestStorage()
+    storage.value=JSON.stringify({version:2,entities:[],translations:[
+      {gameId:'general',sourceLanguage:'ja',targetLanguage:'zh-Hans',source:'Bright',target:'光明',origin:'model',hits:0,updatedAt:1},
+      {gameId:'general',sourceLanguage:'ja',targetLanguage:'zh-Hans',source:'0',target:'0',origin:'model',hits:0,updatedAt:1},
+    ]})
+    const memory=new TranslationMemory(storage)
+    memory.rememberEntity({gameId:'general',source:'X',target:'确定',status:'learned',updatedAt:1})
+    memory.rememberTranslation('general','ja','zh-Hans','English','英语')
+    expect(memory.stats()).toEqual({translations:0,learnedTerms:0,pendingTerms:0})
+  })
   it('persists normalized model translations across instances', () => {
     const storage = new TestStorage(), first = new TranslationMemory(storage)
     first.rememberTranslation('zelda-totk', 'ja', 'zh-Hans', 'オプ ション', '选项')

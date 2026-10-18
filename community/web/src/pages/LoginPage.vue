@@ -12,7 +12,7 @@ onMounted(() => rememberReturn(route.query.redirect))
     <el-card shadow="never">
       <img class="login-logo" src="/project-logo.svg" alt="NSTrans" />
       <h1>登录 NSTrans 社区</h1>
-      <p>使用 GitHub 登录，管理词库、参与评分或创建游戏适配。公开词库下载无需登录。</p>
+      <p>使用 GitHub 登录，管理词库、参与评分、反馈与回复或创建游戏适配。公开词库下载与反馈浏览无需登录。</p>
       <LoadError :error="auth.error" @retry="loadAuth(true)" />
       <a v-if="!auth.user" href="/auth/github">
         <el-button type="primary" size="large">使用 GitHub 登录</el-button>

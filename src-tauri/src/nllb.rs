@@ -132,11 +132,13 @@ fn serve_file(mut stream: TcpStream, root: &Path) {
         let _ = write_response(&mut stream, 404, "text/plain", 0, None);
         return;
     }
-    let relative = request_path.trim_start_matches("/nllb/");
+    let relative = request_path
+        .trim_start_matches("/nllb/")
+        .trim_start_matches("./");
     let relative_path = Path::new(relative);
     if relative_path
         .components()
-        .any(|part| !matches!(part, Component::Normal(_)))
+        .any(|part| !matches!(part, Component::Normal(_) | Component::CurDir))
     {
         let _ = write_response(&mut stream, 400, "text/plain", 0, None);
         return;

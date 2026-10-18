@@ -10,6 +10,7 @@ const links = [
   { to: '/how-it-works', title: '工作方式' },
   { to: '/client', title: '客户端接入' },
   { to: '/download', title: '下载' },
+  { to: '/feedback', title: '反馈' },
 ]
 onMounted(() => {
   void loadAuth()

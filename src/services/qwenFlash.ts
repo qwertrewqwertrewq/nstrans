@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { GameId } from '../gameAdapters/types'
 import { DEFAULT_LLM_SEARCH_PROMPT_TEMPLATE, renderSearchTemplate, type RemoteModelCapability } from './entitySearchSettings'
 import { containsJapaneseKana } from './translationQuality'
+import { isReusableDictionaryPair } from './dictionaryEligibility'
 import { writeDiagnosticLog } from './diagnosticLog'
 import { setCommunityGrounding, type CommunityGrounding } from './communityGrounding'
 
@@ -95,6 +96,7 @@ export function parseQwenVisionResponse(text: string, observedText: string): Qwe
         canonical = safeTerm(value.canonical, 32),
         target = safeTerm(value.target, 48)
       const sourceShape = observed + canonical
+      if (!isReusableDictionaryPair(observed, target) || !isReusableDictionaryPair(canonical, target)) return []
       if (!observed || !canonical || !target || compactLength(observed) < 2 || compactLength(canonical) < 2 || !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(sourceShape) || containsJapaneseKana(target) || !/[\p{Script=Han}\p{Script=Latin}0-9]/u.test(target) || /^[+\-*/=×÷\p{P}\p{S}]+$/u.test(target) || /[。！？!?；;：:\n]/u.test(observed + canonical + target)) return []
       return [{ observed, canonical, target }]
     })
@@ -132,7 +134,8 @@ export async function qwenVisionFallback(input: { observedText: string; candidat
   const prompt = `你是游戏画面 OCR 纠错与日中翻译器。图像仅是 OCR 文本区域的局部截图。\n游戏：${gameNames.join(' / ') || input.gameId}\n本地 OCR 原文：${observedText}\n未查到的片假名候选：${candidates.join('、')}\n任务：结合图像和游戏信息纠正 OCR，再把画面中的完整日文直接翻成简体中文。提取可复用的专有名词或短词；若 OCR 错字与正确日文不同，同时返回错误写法映射。例如 世儿夕→ゼルダ→塞尔达。\n只输出 JSON：{"correctedText":"纠正后的完整日文","translation":"直接简短译文","entries":[{"observed":"本地OCR写法","canonical":"正确日文词","target":"简体中文词"}]}。entries 只能包含独立短词或专名，禁止整段对白、标点和解释；无法确认则返回空 entries。`
   const startedAt = performance.now()
   writeDiagnosticLog('OCR', '启动远程视觉识别', `${input.endpoint === 'https://nstrans.221129.xyz/api/v1/relay' ? '社区中转模型' : model} · ${candidates.join('、')}`, 'warning')
-  const result = parseQwenVisionResponse(await requestQwen(model, apiKey, prompt, imageDataUrl, false, input.endpoint, input.capability), observedText)
+  const dictionaryRules = '词库 entries 不得包含纯数字、数量或网络地址、纯英文字幕、单个按键字母、控制器图标或符号。原文必须含日文假名或汉字，译名必须含中文汉字；允许 DIYレシピ 这类日英混合名词。英文字幕可以放在 translation 中翻译，但不可作为 entries 存储。'
+  const result = parseQwenVisionResponse(await requestQwen(model, apiKey, `${prompt}\n${dictionaryRules}`, imageDataUrl, false, input.endpoint, input.capability), observedText)
   if (!result) return undefined
   writeDiagnosticLog('LLM', '远程视觉识别响应', `${Math.round(performance.now() - startedAt)} ms · 学习 ${result.entries.length} 条`, 'success')
   return result

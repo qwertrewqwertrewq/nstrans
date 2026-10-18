@@ -3,7 +3,7 @@ import worker, { isCommunityPage } from './index.js'
 
 describe('Vue community page routing', () => {
   it('recognizes public pages and every dashboard deep link, without swallowing APIs or downloads', () => {
-    for (const path of ['/', '/login', '/download', '/donate', '/client', '/how-it-works', '/client-auth-complete', '/dashboard', ...['keys', 'games', 'dictionary', 'account', 'updates'].map(name => `/dashboard/${name}`)]) expect(isCommunityPage(path)).toBe(true)
+    for (const path of ['/', '/login', '/download', '/donate', '/client', '/feedback', '/feedback/fixture-id', '/how-it-works', '/client-auth-complete', '/dashboard', ...['keys', 'games', 'dictionary', 'account', 'updates', 'notifications'].map(name => `/dashboard/${name}`)]) expect(isCommunityPage(path)).toBe(true)
     for (const path of ['/api/me', '/download/file/tv', '/download/model/nllb', '/assets/index.js', '/dashboard/unknown', '/client-login']) expect(isCommunityPage(path)).toBe(false)
   })
   it('serves the same fresh entry HTML for deep links and permits Element Plus style attributes without weakening scripts', async () => {

@@ -8,6 +8,7 @@ export const dashboardRoutes = [
   { path: '/dashboard/games', title: '游戏管理', name: 'games' },
   { path: '/dashboard/dictionary', title: '词库与评分', name: 'dictionary' },
   { path: '/dashboard/account', title: '账号与绑定', name: 'account' },
+  { path: '/dashboard/notifications', title: '通知中心', name: 'notifications' },
   { path: '/dashboard/updates', title: '版本通知', name: 'updates', admin: true },
   { path: '/dashboard/relay', title: '社区中转模型与额度', name: 'relay', admin: true },
 ]
@@ -17,6 +18,7 @@ const pages = {
   games: () => import('./pages/dashboard/GamesPage.vue'),
   dictionary: () => import('./pages/dashboard/DictionaryPage.vue'),
   account: () => import('./pages/dashboard/AccountPage.vue'),
+  notifications: () => import('./pages/dashboard/NotificationsPage.vue'),
   updates: () => import('./pages/dashboard/UpdatesPage.vue'),
   relay: () => import('./pages/dashboard/ModelRelayPage.vue'),
 }
@@ -28,6 +30,16 @@ export const router = createRouter({
       path: '/',
       component: () => import('./layouts/PublicLayout.vue'),
       children: [
+        {
+          path: 'feedback',
+          component: () => import('./pages/FeedbackPage.vue'),
+          meta: { title: '社区反馈' },
+        },
+        {
+          path: 'feedback/:id',
+          component: () => import('./pages/FeedbackDetailPage.vue'),
+          meta: { title: '反馈详情' },
+        },
         {
           path: '',
           component: () => import('./pages/HomePage.vue'),

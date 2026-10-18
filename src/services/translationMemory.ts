@@ -3,6 +3,7 @@ import { isShareableContribution, type CommunityContributionQueue } from './know
 import { isLikelyStandaloneLabel } from './translateGemmaPrompt'
 import { containsJapaneseKana } from './translationQuality'
 import type { TerminologyResearch } from './translationRuntime'
+import { hasJapaneseDictionaryText, isReusableDictionaryPair } from './dictionaryEligibility'
 
 export type MemoryOrigin = 'model' | 'wikimedia'
 export type StoredTranslation = {
@@ -96,6 +97,7 @@ export class TranslationMemory {
   }
 
   rememberEntity(entry: StoredEntity, share = true) {
+    if (!isReusableEntity(entry)) return
     this.entities.set(entityKey(entry.gameId, entry.source), entry)
     if (share && entry.status === 'learned' && entry.target) this.contributions?.enqueue({ gameId: entry.gameId, kind: 'term', source: entry.source, target: entry.target, provenance: 'wikimedia', sourceUrl: entry.sourceUrl })
     this.persist()
@@ -119,6 +121,7 @@ export class TranslationMemory {
   editEntity(game: GameId, oldSource: string, source: string, target: string, origin: StoredEntity['origin']) {
     const cleanedSource = source.trim(), cleanedTarget = target.trim()
     if (!cleanedSource || !cleanedTarget) throw new Error('原文和翻译不能为空')
+    if (!isReusableDictionaryPair(cleanedSource, cleanedTarget)) throw new Error('词库仅接受日文专名或短词及中文译名，不接受纯数字、纯英文字幕或按钮符号')
     this.entities.delete(entityKey(game, oldSource))
     this.rememberEntity({ gameId: game, source: cleanedSource, target: cleanedTarget, status: 'learned', origin, manuallyEdited: true, updatedAt: Date.now() }, false)
   }
@@ -158,6 +161,9 @@ export class TranslationMemory {
 }
 
 function isReusableTranslation(entry: Pick<StoredTranslation, 'source' | 'target' | 'origin'>) {
+  // Private translation reuse can contain punctuation. It is not a dictionary
+  // contribution: the stricter sharing check still runs before any upload.
+  if (!hasJapaneseDictionaryText(entry.source) || !/\p{Script=Han}/u.test(entry.target)) return false
   if (containsJapaneseKana(entry.target)) return false
   if (isShareableContribution({ kind: 'translation', source: entry.source, target: entry.target, provenance: entry.origin === 'wikimedia' ? 'wikimedia' : 'translategemma' })) return true
   const compactSource = entry.source.normalize('NFKC').replace(/\s+/gu, '')
@@ -169,6 +175,7 @@ function isReusableTranslation(entry: Pick<StoredTranslation, 'source' | 'target
 function isReusableEntity(entry: Pick<StoredEntity, 'source' | 'target' | 'status'>) {
   if (entry.status !== 'learned') return true
   if (!entry.target?.trim()) return false
+  if (!isReusableDictionaryPair(entry.source, entry.target)) return false
   // Learned OCR aliases may legitimately look like Han characters (世儿夕),
   // but controller glyphs, ASCII button labels and punctuation-only mappings
   // are not Japanese terminology and must not survive migration.

@@ -23,6 +23,10 @@ export function writeDiagnosticLog(category: DiagnosticLogCategory, event: strin
   entries.push(entry)
   if (entries.length > 300) entries.splice(0, entries.length - 300)
   listeners.forEach((listener) => listener(entry))
+  const message = `[${category}] ${event}${detail ? ` · ${detail}` : ''}`
+  if (level === 'error') console.error(message)
+  else if (level === 'warning') console.warn(message)
+  else console.info(message)
 }
 
 export function diagnosticLogEntries() { return [...entries] }

@@ -4,7 +4,9 @@ const returnKey = 'nstrans.community.return-route'
 export function dashboardReturn(value: unknown): string | null {
   if (
     typeof value !== 'string' ||
-    !/^\/dashboard(?:\/(?:keys|games|dictionary|account|updates|relay))?\/?(?:\?|$)/u.test(value)
+    !/^(?:\/dashboard(?:\/(?:keys|games|dictionary|account|updates|relay|notifications))?|\/feedback(?:\/[\w-]+)?)\/?(?:\?|#|$)/u.test(
+      value,
+    )
   )
     return null
   return value

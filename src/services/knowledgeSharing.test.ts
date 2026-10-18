@@ -2,6 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { CommunityContributionQueue, CommunityDictionaryEditor, CommunityGameCatalogClient, isShareableContribution } from './knowledgeSharing'
 
 describe('CommunityContributionQueue', () => {
+  it('filters historic numeric and English queue entries before uploading', async () => {
+    const base = { gameId:'general',kind:'translation',provenance:'translategemma',createdAt:1 }
+    const values = new Map([
+      ['yomilens.knowledge-sharing.enabled.v1','true'],
+      ['yomilens.knowledge-sharing.queue.v1',JSON.stringify([
+        {...base,id:'bad-number',source:'192',target:'192'},
+        {...base,id:'bad-English',source:'Bright',target:'光明'},
+        {...base,id:'good',source:'設定',target:'设置'},
+      ])],
+    ])
+    const queue = new CommunityContributionQueue({getItem:(key)=>values.get(key)??null,setItem:(key,value)=>{values.set(key,value)}})
+    expect(queue.pendingCount()).toBe(1)
+    const upload=vi.fn(async (_items: readonly unknown[])=>({acceptedIds:['good']}))
+    await queue.flush({upload})
+    expect(upload.mock.calls[0][0]).toEqual([expect.objectContaining({id:'good'})])
+  })
   it('is opt-in and never queues local knowledge before consent', () => {
     const queue = new CommunityContributionQueue()
     queue.enqueue({ gameId: 'general', kind: 'translation', source: '設定', target: '设置', provenance: 'translategemma' })
@@ -31,6 +47,15 @@ describe('CommunityContributionQueue', () => {
 })
 
 describe('CommunityDictionaryEditor', () => {
+  it('rejects ineligible candidates and edits before any community API request', async () => {
+    const request=vi.fn(); vi.stubGlobal('fetch',request)
+    try {
+      const editor=new CommunityDictionaryEditor('https://nstrans.example','key')
+      await expect(editor.createAlternative({gameId:'general',source:'192',target:'192'})).rejects.toThrow('纯数字')
+      await expect(editor.editOrCreate({gameId:'general',oldSource:'設定',oldTarget:'设置',source:'Hello',target:'你好'})).rejects.toThrow('纯英文')
+      expect(request).not.toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals() }
+  })
   it('uses the authenticated client PATCH API so a manual edit receives the API +1 score', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ dictionaries: { 'zelda-totk': [{ translationId: 123, source: 'ハイラル', target: '海拉鲁' }] } }) })

@@ -20,7 +20,8 @@ function getWorker() {
     else task.resolve(event.data.translations ?? [])
   }
   worker.onerror = (event) => {
-    const error = new Error(event.message || 'NLLB Worker 启动失败')
+    const detail = event instanceof ErrorEvent ? event.message || event.error?.message : String(event)
+    const error = new Error(`NLLB Worker 启动或运行失败：${detail || '未知 Worker 异常'}`)
     for (const task of pending.values()) task.reject(error)
     pending.clear()
     worker?.terminate()
@@ -32,8 +33,35 @@ function getWorker() {
 function request(message: Record<string, unknown>, onProgress?: Pending['onProgress']) {
   const id = ++sequence
   return new Promise<string[]>((resolve, reject) => {
-    pending.set(id, { resolve, reject, onProgress })
-    getWorker().postMessage({ id, ...message })
+    // 首次加载 ONNX 模型可能需要 15-30 秒，设置 60 秒硬超时保护避免主线程死锁
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) return
+      pending.delete(id)
+      reject(new Error('NLLB 推理超时（60 秒无响应，Worker 已重置）'))
+      if (pending.size === 0) {
+        worker?.terminate()
+        worker = undefined
+      }
+    }, 60_000)
+
+    pending.set(id, {
+      resolve: (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      reject: (reason) => {
+        clearTimeout(timer)
+        reject(reason)
+      },
+      onProgress,
+    })
+    try {
+      getWorker().postMessage({ id, ...message })
+    } catch (reason) {
+      clearTimeout(timer)
+      pending.delete(id)
+      reject(reason instanceof Error ? reason : new Error(String(reason)))
+    }
   })
 }
 

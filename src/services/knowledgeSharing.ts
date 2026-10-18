@@ -1,5 +1,6 @@
 import type { GameId, GameProfile } from '../gameAdapters/types'
 import { isLikelyStandaloneLabel } from './translateGemmaPrompt'
+import { isReusableDictionaryPair } from './dictionaryEligibility'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 export type KnowledgeContribution = {
@@ -23,6 +24,7 @@ const isTrustedWikiUrl = (value?: string) => { try { return ['ja.wikipedia.org',
 /** Conservative allowlist: reusable terms and compact UI labels only, never dialogue or descriptions. */
 export function isShareableContribution(input: Pick<KnowledgeContribution, 'kind' | 'source' | 'target' | 'provenance' | 'sourceUrl'>) {
   const source = input.source.trim(), target = input.target.trim(), sourceLength = normalizedLength(source), targetLength = normalizedLength(target)
+  if (!isReusableDictionaryPair(source, target)) return false
   if (!source || !target || sourceLength > 32 || targetLength > 64 || unsafeStructure.test(source) || unsafeStructure.test(target)) return false
   if (input.kind === 'term' && input.provenance === 'wikimedia') return isTrustedWikiUrl(input.sourceUrl) && (isLikelyStandaloneLabel(source) || katakanaTerm.test(source))
   if (sourceLength > 16 || !isLikelyStandaloneLabel(source)) return false
@@ -34,6 +36,8 @@ export class HttpContributionUploader implements ContributionUploader {
   private readonly apiKey: string
   constructor(baseUrl: string, apiKey: string) { this.baseUrl = baseUrl.replace(/\/$/u, ''); this.apiKey = apiKey }
   async upload(items: readonly KnowledgeContribution[]) {
+    items = items.filter(isShareableContribution)
+    if (!items.length) return { acceptedIds: [] }
     const response = await fetch(`${this.baseUrl}/api/v1/contributions`, { method: 'POST', headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify({ items }) })
     const body = await response.json() as { accepted?: Array<{ index: number }>; error?: string }
     if (!response.ok && response.status !== 207) throw new Error(body.error || `社区上传失败 (${response.status})`)
@@ -47,6 +51,7 @@ export class CommunityDictionaryEditor {
   constructor(baseUrl: string, apiKey: string) { this.baseUrl = baseUrl.replace(/\/$/u, ''); this.apiKey = apiKey.trim() }
 
   async editOrCreate(input: { gameId: GameId; oldSource: string; oldTarget: string; source: string; target: string }) {
+    if (!isReusableDictionaryPair(input.source, input.target)) throw new Error('词库仅接受日文专名或短词及中文译名，不接受纯数字、纯英文字幕或按钮符号')
     if (!this.apiKey) throw new Error('客户端 API Key 为空')
     const headers = { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' }
     const dictionaryResponse = await fetch(`${this.baseUrl}/api/v1/dictionaries/batch`, { method: 'POST', headers, body: JSON.stringify({ gameIds: [input.gameId] }) })
@@ -63,6 +68,7 @@ export class CommunityDictionaryEditor {
   }
 
   async createAlternative(input: { gameId: GameId; source: string; target: string }) {
+    if (!isReusableDictionaryPair(input.source, input.target)) throw new Error('词库仅接受日文专名或短词及中文译名，不接受纯数字、纯英文字幕或按钮符号')
     if (!this.apiKey) throw new Error('客户端 API Key 为空')
     const response = await fetch(`${this.baseUrl}/api/v1/translations`, { method: 'POST', headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify({ ...input, kind: 'term' }) })
     const body = await response.json() as { score?: number; scoreDelta?: number; unchanged?: boolean; error?: string }

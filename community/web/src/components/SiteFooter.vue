@@ -10,6 +10,7 @@
         GitHub ↗
       </a>
       <RouterLink to="/client">接入文档</RouterLink>
+      <RouterLink to="/feedback">反馈与建议</RouterLink>
       <RouterLink to="/donate">支持项目 / Donate</RouterLink>
     </nav>
     <small>代码 Apache-2.0 · 社区词库 CC BY 4.0</small>

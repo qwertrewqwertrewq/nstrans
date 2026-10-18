@@ -1,5 +1,6 @@
 import { composeKnownTerms } from '../gameAdapters/termComposition'
 import type { GameDictionaryPack, GameId, GlossaryEntry } from '../gameAdapters/types'
+import { isReusableDictionaryPair } from './dictionaryEligibility'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type StoredPacks = { version: 1; packs: GameDictionaryPack[] }
@@ -31,13 +32,16 @@ export class DictionaryPackRepository {
     this.storage = storage
     try {
       const data = JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null') as StoredPacks | null
-      if (data?.version === 1) data.packs.forEach((pack) => { if (isValidPack(pack)) this.packs.set(pack.gameId, pack) })
+      if (data?.version === 1) {
+        data.packs.forEach((pack) => { if (isValidPack(pack)) this.packs.set(pack.gameId, cleanPack(pack)) })
+        this.persist()
+      }
     } catch { /* Ignore corrupt or unavailable storage. */ }
   }
 
   install(pack: GameDictionaryPack) {
     if (!isValidPack(pack)) throw new Error('无效的词库包')
-    this.packs.set(pack.gameId, pack)
+    this.packs.set(pack.gameId, cleanPack(pack))
     this.persist()
   }
 
@@ -123,6 +127,10 @@ export class DictionaryPackRepository {
   private persist() {
     try { this.storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 1, packs: [...this.packs.values()] } satisfies StoredPacks)) } catch { /* Storage failures must not stop OCR. */ }
   }
+}
+
+function cleanPack(pack: GameDictionaryPack): GameDictionaryPack {
+  return { ...pack, entries: pack.entries.filter((entry) => isReusableDictionaryPair(entry.source, entry.target)) }
 }
 
 function isValidPack(pack: GameDictionaryPack) {
