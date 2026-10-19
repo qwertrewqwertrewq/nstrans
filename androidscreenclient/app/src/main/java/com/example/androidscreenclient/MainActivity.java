@@ -55,7 +55,6 @@ public final class MainActivity extends Activity {
     private AudioManager audioManager;
     private boolean ownsAudioFocus;
     private boolean tvSessionActive;
-    private boolean systemHdmiLaunchScheduled;
     private final List<TvInputInfo> hdmiInputs = new ArrayList<>();
     private int selectedInput = -1;
 
@@ -200,7 +199,7 @@ public final class MainActivity extends Activity {
     private void updateOverlayModeUi() {
         boolean external = externalOverlayEnabled();
         subtitleView.setPresentationEnabled(!external);
-        overlayModeButton.setText(external ? "切换为仅 App 内字幕" : "启用 App 外字幕并打开系统 HDMI");
+        overlayModeButton.setText(external ? "切换为仅 App 内字幕" : "启用 App 外悬浮字幕");
         overlayModeButton.setContentDescription(external ? "关闭 App 外悬浮字幕" : "申请悬浮窗权限并启用 App 外字幕");
     }
 
@@ -224,7 +223,7 @@ public final class MainActivity extends Activity {
             Intent permission = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName()));
             startActivity(permission);
-            setStatus("请在系统页面允许 NSTrans TV 显示在其他应用上；返回后会自动启用", true);
+            setStatus("请在系统页面允许 NSTrans TV 显示在其他应用上；返回后可自行切换信号源", true);
         } catch (RuntimeException error) {
             overlayPermissionRequestPending = false;
             setStatus("此设备无法打开悬浮窗授权页面；字幕继续仅在 App 内显示", true);
@@ -237,37 +236,8 @@ public final class MainActivity extends Activity {
                 .putBoolean(OverlayService.PREFERENCE_EXTERNAL_OVERLAY, true).apply();
         startService(new Intent(this, OverlayService.class).setAction(OverlayService.ACTION_ENABLE_EXTERNAL));
         updateOverlayModeUi();
-        setStatus("App 外字幕已启用；正在尝试打开系统 HDMI，以使用厂商音频路由", false);
-        scheduleSystemHdmiPlayer();
-    }
-
-    /**
-     * Some Android TV firmwares only route HDMI audio from their privileged player. Xiaomi's
-     * Amlogic firmware exposes that player through a guarded intent; use it only when installed.
-     */
-    private boolean openSystemHdmiPlayer() {
-        Intent intent = new Intent("com.xiaomi.mitv.tvplayer.PLAY")
-                .setClassName("com.xiaomi.mitv.tvplayer", "com.xiaomi.mitv.tvplayer.ExternalSourceActivity")
-                .putExtra("input", xiaomiHdmiSource())
-                .putExtra("no_launch_panel", true);
-        if (intent.resolveActivity(getPackageManager()) == null) return false;
-        try {
-            releaseHdmiSession();
-            startActivity(intent);
-            Log.i(TAG, "Opened privileged system HDMI player for audio routing");
-            return true;
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Unable to open the system HDMI player", error);
-            return false;
-        }
-    }
-
-    private int xiaomiHdmiSource() {
-        if (selectedInput < 0 || selectedInput >= hdmiInputs.size()) return 23;
-        String id = hdmiInputs.get(selectedInput).getId();
-        if (id.contains("Hdmi3")) return 25;
-        if (id.contains("Hdmi2")) return 24;
-        return 23;
+        releaseHdmiSession();
+        setStatus("App 外字幕已启用；请使用电视遥控器信源键自行切换至对应 HDMI 信号源", false);
     }
 
     private void discoverAndTune() {
@@ -292,24 +262,11 @@ public final class MainActivity extends Activity {
         }
         selectedInput = 0;
         if (externalOverlayEnabled()) {
-            setStatus("App 外字幕模式已启用；可打开系统 HDMI 使用厂商音频路由", false);
-            scheduleSystemHdmiPlayer();
+            releaseHdmiSession();
+            setStatus("App 外字幕模式已启用；请使用电视遥控器信源键自行切换至对应 HDMI 信号源", false);
         } else {
             tuneSelectedInput();
         }
-    }
-
-    private void scheduleSystemHdmiPlayer() {
-        if (systemHdmiLaunchScheduled) return;
-        systemHdmiLaunchScheduled = true;
-        root.postDelayed(new Runnable() {
-            @Override public void run() {
-                systemHdmiLaunchScheduled = false;
-                if (externalOverlayEnabled() && !openSystemHdmiPlayer()) {
-                    setStatus("未找到可直接启动的系统 HDMI 播放器；请手动切换到电视自带 HDMI 应用", false);
-                }
-            }
-        }, 350L);
     }
 
     private void tuneSelectedInput() {
